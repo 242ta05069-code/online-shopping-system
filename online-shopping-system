@@ -1,0 +1,186 @@
+from datetime import datetime
+import json
+import os
+
+PRODUCTS_FILE = "products.json"
+ORDERS_FILE = "orders.json"
+
+DEFAULT_PRODUCTS = {
+    "P101": {"name": "Wireless Mouse", "price": 799.0, "stock": 15},
+    "P102": {"name": "Mechanical Keyboard", "price": 2499.0, "stock": 10},
+    "P103": {"name": "USB-C Hub", "price": 1299.0, "stock": 20},
+    "P104": {"name": "Laptop Stand", "price": 999.0, "stock": 12},
+    "P105": {"name": "Noise Cancelling Headphones", "price": 4999.0, "stock": 8},
+}
+
+
+class OnlineShop:
+
+    def __init__(self):
+        self.products = self.load_json(PRODUCTS_FILE, DEFAULT_PRODUCTS)
+        self.orders = self.load_json(ORDERS_FILE, [])
+        self.cart = {}
+        if not os.path.exists(PRODUCTS_FILE):
+            self.save_json(PRODUCTS_FILE, self.products)
+
+    def load_json(self, filename, default_data):
+        if os.path.exists(filename):
+            with open(filename, "r") as file:
+                return json.load(file)
+        return default_data
+
+    def save_json(self, filename, data):
+        with open(filename, "w") as file:
+            json.dump(data, file, indent=4)
+
+    def display_products(self):
+        print("\n" + "=" * 65)
+        print(f"{'ID':<8} {'Product Name':<30} {'Price (₹)':<14} {'Stock':<8}")
+        print("=" * 65)
+        for pid, info in self.products.items():
+            print(
+                f"{pid:<8} {info['name']:<30} {info['price']:<14.2f} {info['stock']:<8}"
+            )
+        print("=" * 65)
+
+    def add_to_cart(self, pid, qty):
+        pid = pid.upper()
+        if pid not in self.products:
+            print(f"\n[!] Product ID '{pid}' not found.")
+            return
+        if qty <= 0:
+            print("\n[!] Quantity must be greater than zero.")
+            return
+
+        current_in_cart = self.cart.get(pid, 0)
+        if current_in_cart + qty > self.products[pid]["stock"]:
+            print(
+                f"\n[!] Insufficient stock. Available: {self.products[pid]['stock'] - current_in_cart}"
+            )
+            return
+
+        self.cart[pid] = current_in_cart + qty
+        print(f"\n[+] Added {qty} x '{self.products[pid]['name']}' to cart.")
+
+    def remove_from_cart(self, pid):
+        pid = pid.upper()
+        if pid in self.cart:
+            removed_name = self.products[pid]["name"]
+            del self.cart[pid]
+            print(f"\n[-] Removed '{removed_name}' from cart.")
+        else:
+            print("\n[!] Item not in your cart.")
+
+    def view_cart(self):
+        if not self.cart:
+            print("\n[!] Your shopping cart is empty.")
+            return 0.0
+
+        print("\n" + "-" * 65)
+        print(
+            f"{'ID':<8} {'Product Name':<28} {'Qty':<6} {'Price':<10} {'Subtotal':<10}"
+        )
+        print("-" * 65)
+        total = 0.0
+        for pid, qty in self.cart.items():
+            item = self.products[pid]
+            subtotal = item["price"] * qty
+            total += subtotal
+            print(
+                f"{pid:<8} {item['name']:<28} {qty:<6} {item['price']:<10.2f} {subtotal:<10.2f}"
+            )
+        print("-" * 65)
+        print(f"{'Total Amount:':<54} ₹{total:.2f}")
+        print("-" * 65)
+        return total
+
+    def checkout(self, customer_name):
+        if not self.cart:
+            print("\n[!] Cart is empty. Add items before checking out.")
+            return
+
+        total = self.view_cart()
+        confirm = input("\nConfirm order? (y/n): ").strip().lower()
+        if confirm != "y":
+            print("\n[!] Checkout cancelled.")
+            return
+
+        order_items = []
+        for pid, qty in self.cart.items():
+            self.products[pid]["stock"] -= qty
+            order_items.append({
+                "product_id": pid,
+                "name": self.products[pid]["name"],
+                "quantity": qty,
+                "unit_price": self.products[pid]["price"],
+            })
+
+        order_record = {
+            "order_id": f"ORD-{len(self.orders) + 1001}",
+            "customer": customer_name,
+            "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "items": order_items,
+            "total_amount": total,
+        }
+
+        self.orders.append(order_record)
+        self.save_json(PRODUCTS_FILE, self.products)
+        self.save_json(ORDERS_FILE, self.orders)
+        self.cart.clear()
+
+        print("\n" + "*" * 50)
+        print("           ORDER CONFIRMED - RECEIPT")
+        print("*" * 50)
+        print(f"Order ID : {order_record['order_id']}")
+        print(f"Customer : {order_record['customer']}")
+        print(f"Date     : {order_record['date']}")
+        print(f"Total    : ₹{order_record['total_amount']:.2f}")
+        print("*" * 50)
+
+
+def main():
+    shop = OnlineShop()
+    while True:
+        print("\n--- 🛒 ONLINE SHOPPING SYSTEM ---")
+        print("1. Browse Products")
+        print("2. Add Item to Cart")
+        print("3. Remove Item from Cart")
+        print("4. View Cart")
+        print("5. Checkout")
+        print("6. Exit")
+
+        choice = input("\nEnter your choice (1-6): ").strip()
+
+        if choice == "1":
+            shop.display_products()
+        elif choice == "2":
+            pid = input("Enter Product ID: ").strip()
+            try:
+                qty = int(input("Enter Quantity: ").strip())
+                shop.add_to_cart(pid, qty)
+            except ValueError:
+                print("\n[!] Please enter a valid number for quantity.")
+        elif choice == "3":
+            pid = input("Enter Product ID to remove: ").strip()
+            shop.remove_from_cart(pid)
+        elif choice == "4":
+            shop.view_cart()
+        elif choice == "5":
+            if shop.cart:
+                name = input("Enter Customer Name: ").strip()
+                if name:
+                    shop.checkout(name)
+                else:
+                    print("\n[!] Customer name cannot be empty.")
+            else:
+                print("\n[!] Your cart is empty.")
+        elif choice == "6":
+            print("\nThank you for shopping with us. Goodbye!")
+            break
+        else:
+            print("\n[!] Invalid choice. Please enter a number between 1 and 6.")
+
+
+if __name__ == "__main__":
+    main()
+
